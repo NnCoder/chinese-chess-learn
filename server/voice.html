@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="zh"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>弈阶 · 语音试听</title>
+<style>
+body{background:#f4f4ed;color:#153c30;font:16px/1.7 system-ui;margin:auto;max-width:560px;padding:10vh 6vw}
+main{background:#fffef9;padding:6%;border-radius:22px;border:1px solid #dfdfd0}
+small{letter-spacing:.16em;color:#965135}h1{font: bold 30px serif}
+textarea,audio{width:100%;display:block;box-sizing:border-box;margin:18px 0}
+textarea{font:inherit;border:1px solid #c5c9bc;border-radius:10px;padding:14px;background:transparent;color:inherit}
+button{font:inherit;color:white;background:#175440;border:0;border-radius:22px;padding:9px 24px;cursor:pointer}button:disabled{opacity:.5}
+</style>
+<main><small>弈 阶　 /　 COSYVOICE</small><h1>复盘语音试听</h1>
+<p id="device"></p>
+<label for="words">输入讲解，最多 120 字</label>
+<textarea id="words" rows="4" maxlength="120">车二平五，马八进七，炮二平五。</textarea>
+<button id="play">合成并播放</button> <span id="status" role="status"></span>
+<audio controls></audio></main>
+<script>
+const $=id=>document.getElementById(id), audio=document.querySelector('audio')
+fetch('/health').then(r=>r.json()).then(x=>$('device').textContent=x.speaker+' · '+x.device)
+$('play').onclick=async()=>{
+  $('play').disabled=true
+  $('status').textContent='正在本机合成…'
+  try{
+    const text=$('words').value.trim().replace(/[车車]/g,'居')
+    const r=await fetch('/tts',{method:'POST',headers:{'Content-Type':'application/json','X-Yijie':'1'},body:JSON.stringify({text})})
+    if(!r.ok)throw Error()
+    if(audio.src) URL.revokeObjectURL(audio.src)
+    audio.src=URL.createObjectURL(await r.blob())
+    $('status').textContent='合成完成'
+    await audio.play().catch(()=>$('status').textContent='请点击播放键')
+  }catch{$('status').textContent='请检查输入或稍后重试'}
+  finally{$('play').disabled=false}
+}
+</script></html>

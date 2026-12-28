@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <base href="$FLUTTER_BASE_HREF">
+
+  <meta charset="UTF-8">
+  <meta content="IE=Edge" http-equiv="X-UA-Compatible">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <meta name="theme-color" content="#195342">
+  <meta name="description" content="弈阶 · 中国象棋：古谱教学、智能陪练、残局挑战与逐步复盘。">
+
+  <!-- iOS meta tags & icons -->
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="弈阶">
+  <link rel="apple-touch-icon" href="icons/Icon-192.png">
+
+  <!-- Favicon -->
+  <link rel="icon" type="image/png" href="favicon.png"/>
+
+  <title>弈阶 · 中国象棋</title>
+  <link rel="manifest" href="manifest.json">
+  <style>
+    @font-face {
+      font-family: "YijieKai";
+      src: url("assets/assets/fonts/YijieKai.ttf") format("truetype");
+      font-display: swap;
+    }
+
+    @font-face {
+      font-family: "YijieBrush";
+      src: url("assets/assets/fonts/YijieBrush.ttf") format("truetype");
+      font-display: swap;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: linear-gradient(180deg, #ece5d4 0%, #e4e5d9 56%, #c8d5ca 100%);
+      font-family: "YijieKai", "KaiTi", "STKaiti", "Kaiti SC", "Songti SC", "Noto Serif CJK SC", "Microsoft YaHei", "PingFang SC", serif;
+      -webkit-font-smoothing: antialiased;
+      -moz-osx-font-smoothing: grayscale;
+      user-select: none;
+      -webkit-user-select: none;
+      -webkit-tap-highlight-color: transparent;
+      overscroll-behavior: none;
+    }
+
+    #yijie-splash {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 18px;
+      background:
+        radial-gradient(circle at 82% 18%, rgba(214, 110, 77, 0.24) 0%, transparent 28%),
+        linear-gradient(180deg, #f3ede0 0%, #ece7d8 52%, #c9d8cd 100%);
+      color: #472b18;
+      transition: opacity 0.35s ease, visibility 0.35s ease;
+    }
+
+    #yijie-splash.done {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+
+    .yijie-seal {
+      width: 78px;
+      height: 78px;
+      border-radius: 14px;
+      background: linear-gradient(160deg, #b83823 0%, #8f2213 100%);
+      border: 3px solid #ffdda0;
+      box-shadow: 0 10px 26px rgba(71, 43, 24, 0.24), inset 0 0 0 2px rgba(255, 221, 160, 0.35);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #fff1d0;
+      font-family: "YijieBrush", "YijieKai", "KaiTi", serif;
+      font-size: 44px;
+      font-weight: 400;
+      letter-spacing: 2px;
+      transform: rotate(-4deg);
+    }
+
+    .yijie-title {
+      font-family: "YijieBrush", "YijieKai", "KaiTi", serif;
+      font-size: 36px;
+      font-weight: 400;
+      letter-spacing: 6px;
+      color: #3f2616;
+    }
+
+    .yijie-sub {
+      font-size: 14px;
+      letter-spacing: 3px;
+      color: #6b533c;
+    }
+
+    .yijie-bar {
+      width: 168px;
+      height: 4px;
+      border-radius: 999px;
+      background: rgba(71, 43, 24, 0.14);
+      overflow: hidden;
+      position: relative;
+    }
+
+    .yijie-bar::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      width: 45%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, #195342, #a83522);
+      animation: yijie-slide 1.25s ease-in-out infinite;
+    }
+
+    @keyframes yijie-slide {
+      0% { transform: translateX(-110%); }
+      100% { transform: translateX(260%); }
+    }
+  </style>
+</head>
+<body>
+  <div id="yijie-splash" aria-label="正在加载弈阶 · 中国象棋">
+    <div class="yijie-seal">弈</div>
+    <div class="yijie-title">弈阶 · 中国象棋</div>
+    <div class="yijie-sub">正在铺开棋盘…</div>
+    <div class="yijie-bar"></div>
+  </div>
+  <script>
+    (function () {
+      var dismissed = false;
+      function dismissSplash() {
+        if (dismissed) return;
+        dismissed = true;
+        var el = document.getElementById('yijie-splash');
+        if (!el) return;
+        el.classList.add('done');
+        setTimeout(function () { el.remove(); }, 420);
+      }
+      window.addEventListener('flutter-first-frame', dismissSplash, { once: true });
+      setTimeout(dismissSplash, 12000);
+    })();
+  </script>
+  <script src="flutter_bootstrap.js" async></script>
+</body>
+</html>
