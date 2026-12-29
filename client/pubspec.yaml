@@ -69,9 +69,13 @@ flutter:
       fonts:
         - asset: assets/fonts/YijieBrush.ttf
   assets:
-    - assets/lobby-wide.png
-    - assets/lobby-tall.png
-    - assets/hero-banner.png
+    - assets/plum-table.png
+    - assets/ink-landscape.png
+    - assets/players.png
+    - assets/practice-pair.png
+    - assets/practice-coach.png
+    - assets/practice-lake.png
+    - assets/practice-paper.png
     - assets/mountain.png
     - assets/mountain-tall.png
     - assets/archive.png

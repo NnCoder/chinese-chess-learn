@@ -31,10 +31,9 @@ class Art extends StatelessWidget {
   Widget build(BuildContext context) {
     final size = switch (name) {
       'atlas' => const Size(1728, 2304),
-      'records' ||
-      'archive' ||
-      'mountain' ||
-      'lobby-wide' => const Size(1344, 756),
+      'records' || 'archive' || 'mountain' => const Size(1344, 756),
+      'ink-landscape' => const Size.square(1254),
+      'players' => const Size(2172, 724),
       _ => const Size(756, 1344),
     };
     return ExcludeSemantics(
@@ -66,6 +65,66 @@ class Art extends StatelessWidget {
     );
   }
 }
+
+class PaperScene extends StatelessWidget {
+  const PaperScene({super.key, this.muted = false});
+  final bool muted;
+
+  @override
+  Widget build(BuildContext context) => ColoredBox(
+    color: const Color(0xfffaf0df),
+    child: Align(
+      alignment: Alignment.bottomCenter,
+      child: AspectRatio(
+        aspectRatio: 2,
+        child: DecoratedBox(
+          position: DecorationPosition.foreground,
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              begin: Alignment.topCenter,
+              end: Alignment.bottomCenter,
+              colors: [
+                const Color(0xfffaf0df),
+                muted ? const Color(0xf2faf0df) : const Color(0x99faf0df),
+                muted ? const Color(0xbffaf0df) : const Color(0x11faf0df),
+              ],
+              stops: const [0, .58, 1],
+            ),
+          ),
+          child: const Art('ink-landscape', 0, 629, 1254, 625),
+        ),
+      ),
+    ),
+  );
+}
+
+Widget _portrait(int index) =>
+    ClipOval(child: Art('players', 434.0 * index + 7, 91, 420, 420));
+
+Widget _paperHeader(
+  String title,
+  VoidCallback back, {
+  VoidCallback? settings,
+}) => Row(
+  children: [
+    IconButton(
+      tooltip: '返回',
+      onPressed: menuAction(back),
+      icon: const Icon(Icons.arrow_back, color: walnut),
+    ),
+    Expanded(
+      child: Center(child: Text(title, style: brush(24))),
+    ),
+    if (settings != null)
+      IconButton(
+        tooltip: '设置',
+        onPressed: menuAction(settings),
+        icon: const Icon(Icons.settings_outlined, color: walnut),
+      )
+    else
+      const SizedBox(width: 48),
+  ],
+);
 
 class WoodButton extends StatelessWidget {
   const WoodButton(
@@ -126,36 +185,45 @@ class WoodButton extends StatelessWidget {
 }
 
 class ScrollPaper extends StatelessWidget {
-  const ScrollPaper(this.child, {super.key, this.roomy = false});
+  const ScrollPaper(
+    this.child, {
+    super.key,
+    this.roomy = false,
+    this.framed = true,
+  });
   final bool roomy;
+  final bool framed;
   final Widget child;
   @override
   Widget build(BuildContext context) => Stack(
     children: [
-      const Positioned.fill(
-        child: Column(
-          children: [
-            SizedBox(
-              height: 34,
-              width: double.infinity,
-              child: Art('atlas', 789, 603, 319, 56),
-            ),
-            Expanded(
-              child: SizedBox(
+      if (framed)
+        const Positioned.fill(
+          child: Column(
+            children: [
+              SizedBox(
+                height: 34,
                 width: double.infinity,
-                child: Art('atlas', 789, 659, 319, 418),
+                child: Art('atlas', 789, 603, 319, 56),
               ),
-            ),
-            SizedBox(
-              height: 34,
-              width: double.infinity,
-              child: Art('atlas', 789, 1077, 319, 60),
-            ),
-          ],
+              Expanded(
+                child: SizedBox(
+                  width: double.infinity,
+                  child: Art('atlas', 789, 659, 319, 418),
+                ),
+              ),
+              SizedBox(
+                height: 34,
+                width: double.infinity,
+                child: Art('atlas', 789, 1077, 319, 60),
+              ),
+            ],
+          ),
         ),
-      ),
       Padding(
-        padding: EdgeInsets.symmetric(vertical: roomy ? 54 : 39),
+        padding: framed
+            ? EdgeInsets.symmetric(vertical: roomy ? 54 : 39)
+            : const EdgeInsets.only(top: 10, bottom: 36),
         child: LayoutBuilder(
           builder: (_, bounds) {
             // The brocade is part of the scaled atlas image (17 of 319 pixels per side).
@@ -190,260 +258,494 @@ class PracticeMenu extends StatefulWidget {
 
 class _PracticeState extends State<PracticeMenu> {
   int mode = 0, level = 2;
-  Widget tile(
-    String title,
-    String sub,
-    Art art,
-    VoidCallback onTap, {
-    bool chosen = false,
-    bool small = false,
-  }) => Expanded(
-    child: Container(
-      margin: const EdgeInsets.all(4),
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(11),
-        border: Border.all(
-          color: chosen ? const Color(0xffac551f) : const Color(0xff9c794c),
-          width: chosen ? 2.5 : 1,
+  static const _ink = Color(0xff29190f);
+  static const _rust = Color(0xffa63824);
+  static const _line = Color(0xffaa8055);
+
+  Widget section(String title) => SizedBox(
+    height: 42,
+    child: Row(
+      children: [
+        const Expanded(
+          child: SizedBox(
+            height: 20,
+            child: CustomPaint(painter: _CloudDividerPainter(_line)),
+          ),
         ),
-        color: chosen ? const Color(0xffffe6b4) : const Color(0x88fff7e8),
-        boxShadow: chosen
-            ? const [BoxShadow(color: Color(0x66df9b2a), blurRadius: 10)]
-            : null,
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          child: Text(title, style: brush(19, _ink)),
+        ),
+        const Expanded(
+          child: SizedBox(
+            height: 20,
+            child: CustomPaint(
+              painter: _CloudDividerPainter(_line, flip: true),
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+
+  Widget choice(String label, int value, Widget picture) {
+    final selected = mode == value;
+    final edge = selected ? const Color(0xff405638) : _line;
+    return Expanded(
+      child: Semantics(
+        button: true,
+        selected: selected,
+        child: Container(
+          padding: const EdgeInsets.all(2),
+          decoration: BoxDecoration(
+            border: Border.all(color: edge, width: selected ? 2 : 1),
+            borderRadius: BorderRadius.circular(10),
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(7),
+            child: Stack(
+              children: [
+                Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    AspectRatio(aspectRatio: 1.39, child: picture),
+                    SizedBox(
+                      height: 36,
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                        children: [
+                          const SizedBox(
+                            width: 14,
+                            height: 11,
+                            child: CustomPaint(
+                              painter: _CornerMotifPainter(_line),
+                            ),
+                          ),
+                          Flexible(
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(label, style: brush(21, _ink)),
+                            ),
+                          ),
+                          const SizedBox(
+                            width: 14,
+                            height: 11,
+                            child: CustomPaint(
+                              painter: _CornerMotifPainter(_line, flip: true),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ],
+                ),
+                Positioned.fill(
+                  child: Material(
+                    type: MaterialType.transparency,
+                    child: InkWell(
+                      onTap: menuAction(() => setState(() => mode = value)),
+                      onHover: menuFocus,
+                      onFocusChange: menuFocus,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
-      child: Material(
-        type: MaterialType.transparency,
-        child: InkWell(
-          onHover: menuFocus,
-          onFocusChange: menuFocus,
-          onTap: menuAction(onTap),
-          child: Semantics(
-            selected: chosen,
-            button: true,
-            child: Padding(
-              padding: const EdgeInsets.all(6),
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
+    );
+  }
+
+  Widget difficulty(int i, bool compact) {
+    final selected = mode == 2 && level == i;
+    final height = compact ? 38.0 : 46.0;
+    return Semantics(
+      button: true,
+      selected: selected,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 1.5),
+        child: Material(
+          color: selected ? const Color(0x23db6836) : Colors.transparent,
+          shape: BeveledRectangleBorder(
+            borderRadius: BorderRadius.circular(5),
+            side: BorderSide(
+              color: selected ? _rust : _line,
+              width: selected ? 1.3 : .8,
+            ),
+          ),
+          child: InkWell(
+            onHover: menuFocus,
+            onFocusChange: menuFocus,
+            onTap: menuAction(
+              () => setState(() {
+                mode = 2;
+                level = i;
+              }),
+            ),
+            child: SizedBox(
+              height: height,
+              child: Row(
                 children: [
-                  SizedBox(
-                    width: small ? 49 : 82,
-                    height: small ? 37 : 68,
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(14),
-                      child: art,
-                    ),
+                  const SizedBox(width: 18),
+                  SizedBox.square(
+                    dimension: height - 4,
+                    child: _portrait(i),
                   ),
-                  Text(title, style: brush(20)),
-                  const SizedBox(height: 3),
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(
-                      sub,
-                      style: const TextStyle(fontSize: 13, color: walnut),
-                    ),
+                  const SizedBox(width: 24),
+                  Text(levels[i], style: brush(20, _ink)),
+                  const Spacer(),
+                  Icon(
+                    selected ? Icons.check_circle : Icons.circle_outlined,
+                    color: selected ? _rust : walnut,
+                    size: 23,
                   ),
+                  const SizedBox(width: 18),
                 ],
               ),
             ),
           ),
         ),
       ),
-    ),
-  );
-  Widget section(String label) => Padding(
-    padding: const EdgeInsets.symmetric(vertical: 8),
-    child: Row(
-      children: [
-        const Expanded(child: Divider(color: Color(0xffb79b74))),
-        Text('  $label  ', style: brush(18)),
-        const Expanded(child: Divider(color: Color(0xffb79b74))),
-      ],
-    ),
-  );
-  @override
-  Widget build(BuildContext context) {
-    final modes = Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        section('选择对弈方式'),
-        Row(
-          children: [
-            tile(
-              '同屏对局',
-              '双人切磋 · 红黑对弈',
-              const Art('room', 165, 417, 163, 136),
-              () => setState(() => mode = 3),
-              chosen: mode == 3,
-            ),
-            tile(
-              '智能陪练',
-              '自动匹配难度',
-              const Art('room', 427, 410, 170, 142),
-              () => setState(() => mode = 0),
-              chosen: mode == 0,
-            ),
-          ],
+    );
+  }
+
+  Widget startButton() => SizedBox(
+    width: 230,
+    height: 48,
+    child: CustomPaint(
+      painter: const _LacquerButtonPainter(),
+      child: Material(
+        type: MaterialType.transparency,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(8),
+          onTap: menuAction(() => widget.start(mode, level)),
+          onHover: menuFocus,
+          onFocusChange: menuFocus,
+          child: Center(
+            child: Text('开始对弈', style: brush(24, const Color(0xfffff8eb))),
+          ),
         ),
-        section('选择电脑难度'),
-        Row(
-          mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-          children: [
-            for (int i = 0; i < 5; i++)
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.all(3),
-                  child: Semantics(
-                    selected: mode == 2 && level == i,
-                    child: Material(
-                      color: mode == 2 && level == i
-                          ? const Color(0xff98381e)
-                          : Color(
-                              [
-                                0xff956739,
-                                0xff6d5a36,
-                                0xff52695a,
-                                0xff613733,
-                                0xff8d3523,
-                              ][i],
-                            ),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                        side: BorderSide(
-                          color: mode == 2 && level == i ? Colors.amber : gold,
-                          width: 2,
+      ),
+    ),
+  );
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, box) {
+      final wide = box.maxWidth >= 720 && box.maxWidth > box.maxHeight;
+      final compact = wide && box.maxHeight < 540;
+      final modes = Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          section('选择对弈方式'),
+          Row(
+            children: [
+              choice(
+                '同屏对局',
+                3,
+                Image.asset(
+                  'assets/practice-pair.png',
+                  fit: BoxFit.cover,
+                  alignment: Alignment.center,
+                  filterQuality: FilterQuality.medium,
+                ),
+              ),
+              const SizedBox(width: 12),
+              choice(
+                '智能陪练',
+                0,
+                Image.asset(
+                  'assets/practice-coach.png',
+                  fit: BoxFit.cover,
+                  alignment: Alignment.center,
+                  filterQuality: FilterQuality.medium,
+                ),
+              ),
+            ],
+          ),
+        ],
+      );
+      final levelsPanel = Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          section('选择电脑难度'),
+          for (int i = 0; i < levels.length; i++) difficulty(i, compact),
+        ],
+      );
+      final lessons = Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          TextButton(
+            onPressed: menuAction(widget.learn),
+            child: Text('学棋', style: brush(16)),
+          ),
+          const SizedBox(
+            height: 16,
+            child: VerticalDivider(color: _line, width: 24),
+          ),
+          TextButton(
+            onPressed: menuAction(widget.library),
+            child: Text('实战棋谱', style: brush(16)),
+          ),
+        ],
+      );
+      return Stack(
+        fit: StackFit.expand,
+        children: [
+          const ColoredBox(color: Color(0xfffaf0e2)),
+          RepaintBoundary(
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                Image.asset(
+                  'assets/practice-paper.png',
+                  fit: BoxFit.cover,
+                  filterQuality: FilterQuality.medium,
+                ),
+                Align(
+                  alignment: Alignment.bottomCenter,
+                  child: SizedBox(
+                    height: math.min(box.maxWidth / 3, box.maxHeight * .26),
+                    width: double.infinity,
+                    child: Opacity(
+                      opacity: box.maxHeight < 620 ? .18 : 1,
+                      child: DecoratedBox(
+                        position: DecorationPosition.foreground,
+                        decoration: const BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [Color(0xfffaf0e2), Color(0x00faf0e2)],
+                            stops: [0.0, 0.36],
+                          ),
+                        ),
+                        child: Image.asset(
+                          'assets/practice-lake.png',
+                          fit: BoxFit.cover,
+                          alignment: Alignment.bottomCenter,
+                          filterQuality: FilterQuality.medium,
                         ),
                       ),
-                      child: InkWell(
-                        onHover: menuFocus,
-                        onFocusChange: menuFocus,
-                        onTap: () => setState(() {
-                          menuClick();
-                          mode = 2;
-                          level = i;
-                        }),
-                        child: Center(
-                          child: SizedBox(
-                            width: 22,
-                            height: 66,
-                            child: Center(
-                              child: Text(levels[i], style: brush(20, ivory)),
-                            ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          SafeArea(
+            child: Column(
+              children: [
+                DecoratedBox(
+                  decoration: const BoxDecoration(
+                    border: Border(bottom: BorderSide(color: _line, width: .7)),
+                  ),
+                  child: _paperHeader(
+                    '本地练习',
+                    widget.back,
+                    settings: widget.settings,
+                  ),
+                ),
+                Expanded(
+                  child: Align(
+                    alignment: wide
+                        ? const Alignment(0, -.42)
+                        : Alignment.topCenter,
+                    child: SingleChildScrollView(
+                      child: Center(
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(
+                            maxWidth: wide ? 1020 : 520,
+                          ),
+                          child: ScrollPaper(
+                            roomy: true,
+                            framed: false,
+                            wide
+                                ? Row(
+                                    children: [
+                                      Expanded(
+                                        child: Column(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [modes, lessons],
+                                        ),
+                                      ),
+                                      const SizedBox(width: 32),
+                                      Expanded(
+                                        child: Column(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            levelsPanel,
+                                            SizedBox(height: compact ? 6 : 18),
+                                            startButton(),
+                                          ],
+                                        ),
+                                      ),
+                                    ],
+                                  )
+                                : Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      modes,
+                                      const SizedBox(height: 8),
+                                      levelsPanel,
+                                      const SizedBox(height: 16),
+                                      startButton(),
+                                      lessons,
+                                      const SizedBox(height: 28),
+                                    ],
+                                  ),
                           ),
                         ),
                       ),
                     ),
                   ),
                 ),
-              ),
-          ],
-        ),
-        const SizedBox(height: 10),
-        WoodButton(
-          '开始对弈',
-          () => widget.start(mode, level),
-          accent: true,
-          width: 192,
-          height: 48,
-        ),
-      ],
+              ],
+            ),
+          ),
+        ],
+      );
+    },
+  );
+}
+
+class _CloudDividerPainter extends CustomPainter {
+  const _CloudDividerPainter(this.color, {this.flip = false});
+  final Color color;
+  final bool flip;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.save();
+    if (flip) {
+      canvas.translate(size.width, 0);
+      canvas.scale(-1, 1);
+    }
+    final paint = Paint()
+      ..color = color
+      ..style = PaintingStyle.stroke
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    final cy = size.height * .5;
+    final lineEnd = math.max(12.0, size.width - 34);
+    paint.strokeWidth = .9;
+    canvas.drawLine(Offset(10, cy), Offset(lineEnd, cy), paint);
+
+    // Auspicious cloud scroll near the section title.
+    paint.strokeWidth = 1.25;
+    final x = lineEnd + 2;
+    final cloud = Path()
+      ..moveTo(x - 2, cy)
+      ..cubicTo(x + 2, cy - 6, x + 10, cy - 6, x + 12, cy - 1)
+      ..cubicTo(x + 15, cy - 5, x + 22, cy - 3, x + 22, cy + 1)
+      ..cubicTo(x + 22, cy + 5, x + 14, cy + 6, x + 11, cy + 3)
+      ..cubicTo(x + 8, cy + 6, x + 2, cy + 4, x + 4, cy);
+    canvas.drawPath(cloud, paint);
+    paint.strokeWidth = 1.0;
+    canvas.drawArc(
+      Rect.fromCenter(center: Offset(x + 15, cy + 1), width: 6, height: 5),
+      0.2,
+      math.pi * 1.3,
+      false,
+      paint,
     );
-    final lessons = Column(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        section('棋艺学习'),
-        Row(
-          children: [
-            tile(
-              '学棋',
-              '规则 · 开局 · 战术',
-              const Art('room', 139, 1112, 77, 61),
-              widget.learn,
-              small: true,
-            ),
-            tile(
-              '实战棋谱',
-              '名局 · 棋谱推演',
-              const Art('room', 404, 1115, 72, 61),
-              widget.library,
-              small: true,
-            ),
-          ],
-        ),
-      ],
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_CloudDividerPainter old) =>
+      old.color != color || old.flip != flip;
+}
+
+class _CornerMotifPainter extends CustomPainter {
+  const _CornerMotifPainter(this.color, {this.flip = false});
+  final Color color;
+  final bool flip;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.save();
+    if (flip) {
+      canvas.translate(size.width, 0);
+      canvas.scale(-1, 1);
+    }
+    final paint = Paint()
+      ..color = color.withValues(alpha: .72)
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 1.1
+      ..strokeCap = StrokeCap.round
+      ..strokeJoin = StrokeJoin.round;
+    final w = size.width;
+    final h = size.height;
+    final p = Path()
+      ..moveTo(w, h * .25)
+      ..lineTo(w * .45, h * .25)
+      ..lineTo(w * .45, h * .75)
+      ..lineTo(w * .15, h * .75)
+      ..lineTo(w * .15, h * .45)
+      ..lineTo(w * .30, h * .45);
+    canvas.drawPath(p, paint);
+    canvas.restore();
+  }
+
+  @override
+  bool shouldRepaint(_CornerMotifPainter old) =>
+      old.color != color || old.flip != flip;
+}
+
+class _LacquerButtonPainter extends CustomPainter {
+  const _LacquerButtonPainter();
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    final outer = RRect.fromRectAndRadius(rect, const Radius.circular(8));
+    final fill = Paint()
+      ..shader = const LinearGradient(
+        begin: Alignment.topCenter,
+        end: Alignment.bottomCenter,
+        colors: [Color(0xffb83e27), Color(0xff922818)],
+      ).createShader(rect);
+    canvas.drawRRect(outer, fill);
+
+    canvas.drawRRect(
+      outer.deflate(.5),
+      Paint()
+        ..color = const Color(0xff6b1c10)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1,
     );
-    return LayoutBuilder(
-      builder: (context, box) {
-        final wide = box.maxWidth >= 800;
-        return Stack(
-          fit: StackFit.expand,
-          children: [
-            const Scene(),
-            const ColoredBox(color: Colors.black26),
-            SafeArea(
-              child: Column(
-                children: [
-                  GameHeader(
-                    '本地练习',
-                    back: widget.back,
-                    settings: widget.settings,
-                  ),
-                  Expanded(
-                    child: Align(
-                      alignment: Alignment.center,
-                      child: SingleChildScrollView(
-                        padding: const EdgeInsets.all(6),
-                        child: ConstrainedBox(
-                          constraints: BoxConstraints(
-                            maxWidth: wide ? 1000 : 474,
-                          ),
-                          child: ScrollPaper(
-                            roomy: true,
-                            Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                if (wide)
-                                  Row(
-                                    children: [
-                                      Expanded(child: modes),
-                                      const SizedBox(width: 32),
-                                      Expanded(
-                                        child: Column(
-                                          children: [
-                                            const AspectRatio(
-                                              aspectRatio: 2.5,
-                                              child: Art(
-                                                'mountain',
-                                                122,
-                                                265,
-                                                910,
-                                                393,
-                                              ),
-                                            ),
-                                            lessons,
-                                          ],
-                                        ),
-                                      ),
-                                    ],
-                                  )
-                                else ...[
-                                  modes,
-                                  lessons,
-                                ],
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        );
-      },
+
+    // Fine gold inner frame with notched traditional corners.
+    const inset = 4.0;
+    const notch = 5.5;
+    final l = inset, r = size.width - inset, t = inset, b = size.height - inset;
+    final frame = Path()
+      ..moveTo(l + notch, t)
+      ..lineTo(r - notch, t)
+      ..lineTo(r - notch, t + notch)
+      ..lineTo(r, t + notch)
+      ..lineTo(r, b - notch)
+      ..lineTo(r - notch, b - notch)
+      ..lineTo(r - notch, b)
+      ..lineTo(l + notch, b)
+      ..lineTo(l + notch, b - notch)
+      ..lineTo(l, b - notch)
+      ..lineTo(l, t + notch)
+      ..lineTo(l + notch, t + notch)
+      ..close();
+    canvas.drawPath(
+      frame,
+      Paint()
+        ..color = const Color(0xffe6c47e)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.15
+        ..strokeJoin = StrokeJoin.miter,
     );
   }
+
+  @override
+  bool shouldRepaint(_LacquerButtonPainter old) => false;
 }
 
 class Scene extends StatelessWidget {
@@ -700,25 +1002,39 @@ class _TableState extends State<MatchTable> {
         : current
         ? (widget.note.isNotEmpty ? widget.note : '${black ? "黑" : "红"}方行棋')
         : '等待';
+    final paper = g.mode != 1;
+    final textColor = paper
+        ? (black ? walnut : const Color(0xff942e1c))
+        : ivory;
     return Container(
       width: 244,
       height: 58,
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
       decoration: BoxDecoration(
-        color: black ? const Color(0xff302923) : const Color(0xff843629),
+        color: paper
+            ? const Color(0xfafff5e3)
+            : black
+            ? const Color(0xff302923)
+            : const Color(0xff843629),
         border: Border.all(
-          color: current ? gold : const Color(0xff937955),
-          width: 2,
+          color: paper
+              ? (current ? textColor : const Color(0xffc7a880))
+              : current
+              ? gold
+              : const Color(0xff937955),
+          width: current || !paper ? 2 : 1,
         ),
         borderRadius: BorderRadius.circular(10),
-        boxShadow: const [BoxShadow(color: Colors.black38, blurRadius: 5)],
+        boxShadow: const [BoxShadow(color: Color(0x28241105), blurRadius: 5)],
       ),
       child: Row(
         children: [
           ClipOval(
             child: SizedBox.square(
               dimension: 36,
-              child: black
+              child: paper && black
+                  ? _portrait(g.localPair ? 3 : g.difficulty)
+                  : black
                   ? const Art('pavilion', 236, 216, 49, 49)
                   : const Art('pavilion', 236, 1085, 49, 49),
             ),
@@ -733,7 +1049,7 @@ class _TableState extends State<MatchTable> {
                   fit: BoxFit.scaleDown,
                   child: Text(
                     '${black ? "执黑" : "执红"} · $name',
-                    style: brush(16, ivory),
+                    style: brush(16, textColor),
                   ),
                 ),
                 Row(
@@ -744,7 +1060,7 @@ class _TableState extends State<MatchTable> {
                         final time = clocks[side].elapsed.inSeconds;
                         return Text(
                           '${(time ~/ 60).toString().padLeft(2, "0")}:${(time % 60).toString().padLeft(2, "0")}  ',
-                          style: const TextStyle(fontSize: 13, color: ivory),
+                          style: brush(14, textColor),
                         );
                       },
                     ),
@@ -753,7 +1069,7 @@ class _TableState extends State<MatchTable> {
                         fit: BoxFit.scaleDown,
                         child: Text(
                           status,
-                          style: const TextStyle(color: gold, fontSize: 14),
+                          style: brush(14, paper ? walnut : gold),
                         ),
                       ),
                     ),
@@ -767,8 +1083,90 @@ class _TableState extends State<MatchTable> {
     );
   }
 
+  Widget _localTable() => Stack(
+    fit: StackFit.expand,
+    children: [
+      const PaperScene(),
+      SafeArea(
+        child: LayoutBuilder(
+          builder: (context, box) {
+            final wide = box.maxWidth > box.maxHeight && box.maxWidth >= 730;
+            final width = tableBoardWidth(box);
+            final board = SizedBox(width: width, child: Timber(widget.board));
+            final title = g.localPair ? '同屏对局' : '本地练习';
+            final header = _paperHeader(title, widget.back);
+            final tools = Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: widget.controls,
+            );
+            if (wide) {
+              final panel = math.min(370.0, box.maxWidth - width - 16);
+              return Center(
+                child: SingleChildScrollView(
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      board,
+                      const SizedBox(width: 16),
+                      SizedBox(
+                        width: panel,
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          spacing: 12,
+                          children: [
+                            header,
+                            player(1),
+                            if (box.maxHeight > 500)
+                              SizedBox(
+                                height: math.min(200.0, box.maxHeight * .25),
+                                width: math.min(200.0, box.maxHeight * .25),
+                                child: ClipOval(
+                                  child: const Art(
+                                    'ink-landscape',
+                                    1,
+                                    1,
+                                    624,
+                                    624,
+                                  ),
+                                ),
+                              ),
+                            player(0),
+                            tools,
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            }
+            return Column(
+              children: [
+                header,
+                Expanded(
+                  child: Center(
+                    child: SingleChildScrollView(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        spacing: (box.maxHeight * .022).clamp(8.0, 22.0),
+                        children: [player(1), board, player(0), tools],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    ],
+  );
+
   @override
-  Widget build(BuildContext context) => Stack(
+  Widget build(BuildContext context) =>
+      g.mode == 1 ? _onlineTable() : _localTable();
+
+  Widget _onlineTable() => Stack(
     fit: StackFit.expand,
     children: [
       if (MediaQuery.sizeOf(context).aspectRatio < .685)

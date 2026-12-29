@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/foundation.dart';
 import 'chess.dart';
 
+part 'stone.dart';
+
 const green = Color(0xff195342),
     red = Color(0xffa42c1c),
     ink = Color(0xff1f2d27),
@@ -58,6 +60,12 @@ class _ChessBoardState extends State<ChessBoard>
   );
   final effects = <(int, bool), AudioPlayer>{};
   final _prepared = <(int, bool)>{};
+  int? hovered;
+  static const double _selectionLift = .17;
+  static const double _selectionZoom = .075;
+  final grain = List.generate(90, (i) => i);
+  int capturedGrain = 0;
+  bool liftedAtStart = false;
   Timer? landing;
   (int, bool)? pending;
   void land() {
@@ -174,6 +182,7 @@ class _ChessBoardState extends State<ChessBoard>
   void didUpdateWidget(ChessBoard oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (listEquals(oldWidget.board, board)) return;
+    hovered = null;
     danger = threatenedKing();
     motion.stop();
     flight = null;
@@ -192,6 +201,9 @@ class _ChessBoardState extends State<ChessBoard>
       pending = null;
       return;
     }
+    capturedGrain = grain[m.$2];
+    grain[m.$2] = grain[m.$1];
+    grain[m.$1] = capturedGrain;
     land();
     pending = (oldWidget.board[m.$1].sign, oldWidget.board[m.$2] != 0);
     if (reduced) {
@@ -201,10 +213,10 @@ class _ChessBoardState extends State<ChessBoard>
     before = oldWidget.board;
     flight = m;
     isMoving = true;
-    motion.duration = const Duration(milliseconds: 320);
+    motion.duration = const Duration(milliseconds: 250);
+    liftedAtStart = oldWidget.select == m.$1;
     motion.forward(from: 0);
-    // The piece reaches its destination near the end of the 320 ms glide.
-    landing = Timer(const Duration(milliseconds: 280), land);
+    landing = Timer(const Duration(milliseconds: 200), land);
   }
 
   @override
@@ -260,7 +272,9 @@ class _ChessBoardState extends State<ChessBoard>
               final victim = before![moving.$2];
               if (_moverLayer == null || _moverCode != mover) {
                 _moverCode = mover;
-                _moverLayer = RepaintBoundary(child: stone(mover, d, true, 0));
+                _moverLayer = RepaintBoundary(
+                  child: stone(mover, d, false, grain[moving.$2]),
+                );
               }
               if (victim == 0) {
                 _victimCode = 0;
@@ -268,7 +282,7 @@ class _ChessBoardState extends State<ChessBoard>
               } else if (_victimLayer == null || _victimCode != victim) {
                 _victimCode = victim;
                 _victimLayer = RepaintBoundary(
-                  child: stone(victim, d, false, 0),
+                  child: stone(victim, d, false, capturedGrain, shadow: true),
                 );
               }
             }
@@ -388,16 +402,30 @@ class _ChessBoardState extends State<ChessBoard>
         ),
       );
     }
-    final active = dot || last?.$2 == i || select == i;
-    return TweenAnimationBuilder<double>(
-      duration: duration,
-      curve: Curves.easeOutCubic,
-      tween: Tween(begin: 0, end: select == i ? 1 : 0),
-      child: stone(p, d, active, select == i ? 0.35 : 0),
-      builder: (context, t, child) => Transform.translate(
-        key: ValueKey('lift-$i'),
-        offset: Offset(0, -d * .085 * t),
-        child: Transform.scale(scale: 1 + .105 * t, child: child),
+    final selected = select == i;
+    return MouseRegion(
+      onEnter: (_) => setState(() => hovered = i),
+      onExit: (_) {
+        if (hovered == i) setState(() => hovered = null);
+      },
+      child: TweenAnimationBuilder<double>(
+        duration: duration,
+        curve: Curves.easeOutCubic,
+        tween: Tween(
+          begin: 0,
+          end: selected ? 1 : hovered == i && !reduced ? .16 : 0,
+        ),
+        child: RepaintBoundary(
+          child: stone(p, d, dot || last?.$2 == i, grain[i], selected: selected),
+        ),
+        builder: (context, t, child) => CustomPaint(
+          painter: _StoneShadow(t),
+          child: Transform.translate(
+            key: ValueKey('lift-$i'),
+            offset: Offset(0, -d * _selectionLift * t),
+            child: Transform.scale(scale: 1 + _selectionZoom * t, child: child),
+          ),
+        ),
       ),
     );
   }
@@ -407,15 +435,16 @@ class _ChessBoardState extends State<ChessBoard>
     final mover = before![m.$1];
     final progress = const Interval(
       0,
-      .85,
-      curve: Curves.easeOutCubic,
+      .8,
+      curve: Curves.easeInOutCubic,
     ).transform(t);
-    final impact = const Interval(.66, 1, curve: Curves.easeOut).transform(t);
+    final impact = const Interval(.8, 1).transform(t);
     final fade = const Interval(.48, .75, curve: Curves.easeIn).transform(t);
     final arc = math.sin(progress * math.pi);
     final height =
         arc * (mover.abs() == 2 ? 0.27 : 0.11) +
-        (1 - progress) * (mover > 0 ? 0.08 : 0.0);
+        (1 - progress) * (liftedAtStart ? _selectionLift : 0) +
+        .018 * math.sin(impact * math.pi);
     Offset at(int i) => Offset(
       d * (widget.flip ? 8 - i % 9 : i % 9),
       d * (widget.flip ? 9 - i ~/ 9 : i ~/ 9),
@@ -451,120 +480,33 @@ class _ChessBoardState extends State<ChessBoard>
             ),
           ),
         ),
-      if (impact > 0)
-        gpuLayer(
-          'landing',
-          end,
-          Transform.scale(
-            scale: .8 + .72 * impact,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color: green.withValues(alpha: (.78 * (1 - impact)).clamp(0.0, 1.0)),
-                  width: 2.2,
-                ),
-              ),
-              child: const SizedBox.expand(),
-            ),
-          ),
+      gpuLayer(
+        impact > 0 ? 'landing' : 'shadow',
+        groundPos,
+        CustomPaint(
+          painter: _StoneShadow((height / _selectionLift).clamp(0.0, 1.5)),
+          child: SizedBox.square(dimension: d * .93),
         ),
-      if (height > 0.01)
-        gpuLayer(
-          'shadow',
-          groundPos + Offset(0, d * .08 + height * d * .16),
-          Transform.scale(
-            scale: 1 - height * 0.42,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                shape: BoxShape.circle,
-                color: const Color(0xff3b1f0d).withValues(
-                  alpha: (0.34 - height * 0.45).clamp(0.10, 0.34),
-                ),
-              ),
-              child: SizedBox.square(dimension: d * .88),
-            ),
-          ),
-        ),
+      ),
       if (_moverLayer != null)
         gpuLayer(
           'moving',
           piecePos,
           Transform.scale(
-            scale: 1 + height * .46 - .05 * math.sin(impact * math.pi),
-            child: _moverLayer!,
+            scale: 1 + _selectionZoom * (height / _selectionLift).clamp(0.0, 1.0),
+            child: _moverLayer,
           ),
         ),
     ];
   }
 
-  Widget stone(int p, double d, bool active, double lift) {
-    final isRed = p > 0;
-    final color = isRed ? red : ink;
-    final rimColor = active
-        ? green
-        : isRed
-        ? const Color(0xff7f4a21)
-        : const Color(0xff5e3b20);
-    final edgeShadow = isRed
-        ? const Color(0xff6f3c1c)
-        : const Color(0xff4a2d18);
-    final faceOuter = isRed ? const Color(0xffdfb072) : const Color(0xffcca068);
-    return Container(
-      width: d * .93,
-      height: d * .93,
-      padding: EdgeInsets.all(d * .05),
-      decoration: BoxDecoration(
-        shape: BoxShape.circle,
-        border: Border.all(
-          color: rimColor,
-          width: active ? math.max(2.2, d * .056) : math.max(1.0, d * .024),
-        ),
-        gradient: RadialGradient(
-          center: const Alignment(-0.28, -0.34),
-          colors: [
-            isRed ? const Color(0xfffff6e2) : const Color(0xfff7ebd2),
-            faceOuter,
-          ],
-          radius: .86,
-        ),
-        boxShadow: [
-          BoxShadow(color: edgeShadow, offset: Offset(0, d * .058)),
-        ],
-      ),
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          shape: BoxShape.circle,
-          border: Border.all(
-            color: color.withValues(alpha: .9),
-            width: math.max(1.0, d * .026),
-          ),
-        ),
-        child: Center(
-          child: Transform.translate(
-            // 霞鹜文楷（YijieKai）光学居中微调，消除不同平台基线偏移。
-            offset: Offset(0, -d * .018),
-            child: Text(
-              glyph(p),
-              textScaler: TextScaler.noScaling,
-              textAlign: TextAlign.center,
-              textHeightBehavior: const TextHeightBehavior(
-                applyHeightToFirstAscent: false,
-                applyHeightToLastDescent: false,
-                leadingDistribution: TextLeadingDistribution.even,
-              ),
-              style: TextStyle(
-                fontWeight: FontWeight.w600,
-                fontFamily: kChessFont,
-                fontFamilyFallback: kChessFontFallback,
-                fontSize: d * .57,
-                height: 1.0,
-                leadingDistribution: TextLeadingDistribution.even,
-                color: color,
-              ),
-            ),
-          ),
-        ),
+  Widget stone(int p, double d, bool active, int seed,
+      {bool selected = false, bool shadow = false}) {
+    return CustomPaint(
+      painter: shadow ? const _StoneShadow(0) : null,
+      child: CustomPaint(
+        painter: _WoodStone(p, active, selected, seed),
+        size: Size.square(d * .93),
       ),
     );
   }

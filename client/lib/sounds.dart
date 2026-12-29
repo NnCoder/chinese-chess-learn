@@ -3,64 +3,31 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 bool musicEnabled = true;
-AudioPlayer? _menu;
-bool _menuReady = false;
-Future<void> menuClick() async {
-  try {
-    final player = _menu ??= AudioPlayer();
-    if (!_menuReady) {
-      await player.setReleaseMode(ReleaseMode.stop);
-      await player.setVolume(.55);
-      await player.setSource(AssetSource('menu.wav'));
-      _menuReady = true;
-    } else {
-      await player.seek(Duration.zero);
-    }
-    await player.resume();
-  } catch (e) {
-    debugPrint('菜单音效不可用 $e');
-  }
-}
+bool _audioBroken = false;
+Future<void> menuClick() async {}
 
-VoidCallback menuAction(VoidCallback action) => () {
-  menuClick();
-  action();
-};
+VoidCallback menuAction(VoidCallback action) => action;
 
 final menuMusicEnabled = ValueNotifier(true);
-final _cooldown = Stopwatch();
-AudioPlayer? _focus, _lift;
-bool _focusReady = false, _liftReady = false;
-void menuFocus(bool active) {
-  if (!active || (_cooldown.isRunning && _cooldown.elapsedMilliseconds < 100)) {
-    return;
-  }
-  _cooldown
-    ..reset()
-    ..start();
-  _effect(true);
-}
+AudioPlayer? _lift;
+bool _liftReady = false;
+void menuFocus(bool active) {}
 
 Future<void> _effect(bool focus) async {
+  if (_audioBroken || focus) return;
   try {
-    final player = focus
-        ? (_focus ??= AudioPlayer())
-        : (_lift ??= AudioPlayer());
-    final ready = focus ? _focusReady : _liftReady;
-    if (!ready) {
+    final player = _lift ??= AudioPlayer();
+    if (!_liftReady) {
       await player.setReleaseMode(ReleaseMode.stop);
-      await player.setVolume(focus ? 0.24 : .66);
-      await player.setSource(AssetSource(focus ? 'focus.wav' : 'lift.wav'));
-      if (focus) {
-        _focusReady = true;
-      } else {
-        _liftReady = true;
-      }
+      await player.setVolume(.66);
+      await player.setSource(AssetSource('lift.wav'));
+      _liftReady = true;
     } else {
       await player.seek(Duration.zero);
     }
     await player.resume();
   } catch (e) {
+    if (e.toString().contains('MissingPluginException')) _audioBroken = true;
     debugPrint('音效播放失败 $e');
   }
 }
@@ -78,6 +45,7 @@ class BackgroundMusic {
   }
 
   Future<void> _sync() async {
+    if (_audioBroken) return;
     try {
       final current = _player;
       if (_level == 0) {

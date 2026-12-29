@@ -29,7 +29,7 @@ Future<Json> coach([Json? payload]) async {
   }
   const host = String.fromEnvironment(
     'COACH_URL',
-    defaultValue: 'http://localhost:4180',
+    defaultValue: 'http://127.0.0.1:4180',
   );
   final uri = kIsWeb
       ? Uri.base.resolve('/api/coach')
@@ -40,13 +40,9 @@ Future<Json> coach([Json? payload]) async {
               ? http.get(uri, headers: headers)
               : http.post(uri, headers: headers, body: jsonEncode(payload)))
           .timeout(
-            Duration(
-              seconds: payload == null
-                  ? 2
-                  : payload['kind'] == 'review'
-                  ? 48
-                  : 18,
-            ),
+            payload == null
+                ? const Duration(milliseconds: 350)
+                : Duration(seconds: payload['kind'] == 'review' ? 48 : 18),
           );
   final body = jsonDecode(utf8.decode(res.bodyBytes)) as Json;
   if (res.statusCode != 200) throw Exception(body['error']);

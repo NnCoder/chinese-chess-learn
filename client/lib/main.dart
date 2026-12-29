@@ -90,14 +90,8 @@ class Yijie extends StatelessWidget {
         ),
       ),
       scaffoldBackgroundColor: Colors.transparent,
+      splashFactory: NoSplash.splashFactory,
       fontFamilyFallback: kChessFontFallback,
-    ),
-    builder: (context, child) => Stack(
-      fit: StackFit.expand,
-      children: [
-        const RepaintBoundary(child: Scene()),
-        child!,
-      ],
     ),
     home: Desk(game),
   );
@@ -126,6 +120,29 @@ class _DeskState extends State<Desk> {
           ? 0.14
           : 0,
     );
+  }
+
+  bool _precached = false;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_precached) return;
+    _precached = true;
+    for (final path in const [
+      'assets/atlas.png',
+      'assets/mountain.png',
+      'assets/mountain-tall.png',
+      'assets/practice-paper.png',
+      'assets/practice-lake.png',
+      'assets/practice-pair.png',
+      'assets/practice-coach.png',
+      'assets/players.png',
+      'assets/ink-landscape.png',
+      'assets/plum-table.png',
+    ]) {
+      precacheImage(AssetImage(path), context).ignore();
+    }
   }
 
   @override
@@ -1316,74 +1333,62 @@ class _DeskState extends State<Desk> {
     builder: (context, _) {
       final playing = page == Screen.play;
       final home = page == Screen.home;
+      final Widget screen;
       if (home) {
-        return Listener(
+        screen = Listener(
           onPointerDown: (_) => updateMusic(),
           child: Scaffold(body: homePanel()),
         );
-      }
-      if (page == Screen.manuals) {
-        return PopScope(
-          canPop: false,
-          onPopInvokedWithResult: (popped, _) {
-            if (!popped) back();
-          },
-          child: ManualsPage(
-            back: back,
-            home: () => go(Screen.home),
-            settings: settings,
-            onSaveReview: saveContinuation,
+      } else if (page == Screen.manuals) {
+        screen = ManualsPage(
+          back: back,
+          home: () => go(Screen.home),
+          settings: settings,
+          onSaveReview: saveContinuation,
+        );
+      } else if (page == Screen.history && review == null) {
+        screen = Scaffold(
+          body: Records(
+            g,
+            recordFilter,
+            (r) => go(Screen.history, game: r),
+            back,
+            settings,
+            importScore,
+            () => showManuals(context, onSaveReview: saveContinuation),
+            studies,
           ),
         );
-      }
-      if (page == Screen.history && review == null) {
-        return PopScope(
-          canPop: false,
-          onPopInvokedWithResult: (popped, _) {
-            if (!popped) back();
-          },
-          child: Scaffold(
-            body: Records(
-              g,
-              recordFilter,
-              (r) => go(Screen.history, game: r),
-              back,
-              settings,
-              importScore,
-              () => showManuals(context, onSaveReview: saveContinuation),
-              studies,
-            ),
-          ),
+      } else if (playing || page == Screen.local || review != null) {
+        final inner = playing
+            ? boardView()
+            : page == Screen.local
+            ? localPanel()
+            : ReviewRoom(
+                boardView(showControls: false),
+                reviewPanel(),
+                back,
+                () => go(Screen.home),
+                () => start(review!['mode'], review!['level']),
+                controls: controls(activeBoard),
+              );
+        screen = Scaffold(
+          body: page == Screen.local
+              ? inner
+              : Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    const RepaintBoundary(child: Scene()),
+                    inner,
+                  ],
+                ),
         );
-      }
-      if (playing || page == Screen.local || review != null) {
-        return PopScope(
-          canPop: false,
-          onPopInvokedWithResult: (popped, _) {
-            if (!popped) back();
-          },
-          child: Scaffold(
-            body: playing
-                ? boardView()
-                : page == Screen.local
-                ? localPanel()
-                : ReviewRoom(
-                    boardView(showControls: false),
-                    reviewPanel(),
-                    back,
-                    () => go(Screen.home),
-                    () => start(review!['mode'], review!['level']),
-                    controls: controls(activeBoard),
-                  ),
-          ),
-        );
-      }
-      return PopScope(
-        canPop: home,
-        onPopInvokedWithResult: (didPop, _) {
-          if (!didPop && !home) back();
-        },
-        child: Scaffold(
+      } else {
+        screen = Stack(
+          fit: StackFit.expand,
+          children: [
+            const RepaintBoundary(child: Scene()),
+            Scaffold(
           appBar: GameHeader(
             page == Screen.endings ? '残局练习' : '学棋',
             back: back,
@@ -1428,7 +1433,7 @@ class _DeskState extends State<Desk> {
                 };
                 return Center(
                   child: SingleChildScrollView(
-                    controller: scroll,
+                    controller: lesson == null ? scroll : null,
                     padding: const EdgeInsets.all(14),
                     child: ConstrainedBox(
                       constraints: BoxConstraints(
@@ -1471,6 +1476,41 @@ class _DeskState extends State<Desk> {
                 );
               },
             ),
+          ),
+        ),
+          ],
+        );
+      }
+
+      final reduced = MediaQuery.disableAnimationsOf(context);
+      final screenKey = ValueKey((page, lesson != null, review != null));
+      return PopScope(
+        canPop: home,
+        onPopInvokedWithResult: (popped, _) {
+          if (!popped && !home) back();
+        },
+        child: ClipRect(
+          child: AnimatedSwitcher(
+            duration: reduced
+                ? Duration.zero
+                : const Duration(milliseconds: 240),
+            reverseDuration: reduced
+                ? Duration.zero
+                : const Duration(milliseconds: 240),
+            switchInCurve: Curves.easeOutQuart,
+            switchOutCurve: Curves.easeInCubic,
+            layoutBuilder: (current, previous) => Stack(
+              fit: StackFit.expand,
+              children: [...previous, ?current],
+            ),
+            transitionBuilder: (child, animation) => SlideTransition(
+              position: Tween<Offset>(
+                begin: const Offset(1, 0),
+                end: Offset.zero,
+              ).animate(animation),
+              child: child,
+            ),
+            child: RepaintBoundary(key: screenKey, child: screen),
           ),
         ),
       );

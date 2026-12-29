@@ -3,5 +3,6 @@
 .env.local
 /.cosyvoice/
 /.build-tools/
+/backups/
 __pycache__/
 *.pyc
