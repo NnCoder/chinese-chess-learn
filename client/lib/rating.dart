@@ -50,6 +50,20 @@ class PhaseStats {
 }
 
 class RatingReport {
+  int recoverySamples = 0, recovered = 0;
+  static const axes = ['开局', '中局', '残局', '精准', '稳定', '回稳'];
+  List<int?> get radar {
+    int? ratio(int n, int total) =>
+        total == 0 ? null : (100 * n / total).round();
+    return [
+      for (final p in phases)
+        p.moves < 4 ? null : (10000 / (100 + p.average)).round(),
+      ratio(distribution[0] + distribution[1], overall.moves),
+      ratio(overall.moves - overall.errors, overall.moves),
+      recoverySamples < 2 ? null : ratio(recovered, recoverySamples),
+    ];
+  }
+
   static const grades = ['最佳或接近', '优秀', '良好', '欠佳', '失误', '大漏'];
   static const limits = [10, 30, 60, 99, 250, 900];
   final distribution = List.filled(grades.length, 0);
@@ -76,10 +90,16 @@ class RatingReport {
         scores.insert(0, after);
       }
       final line = record['line'] as List;
+      bool previousError = false;
       for (var i = 0; i < line.length; i += 2) {
         final move = line[i];
         if (move is! Map || move['loss'] is! int) continue;
         final loss = move['loss'] as int;
+        if (previousError) {
+          recoverySamples++;
+          if (loss < 100) recovered++;
+        }
+        previousError = loss >= 100;
         final phase = move['phase'];
         overall.add(loss);
         final grade = limits.indexWhere((limit) => loss.clamp(0, 900) <= limit);

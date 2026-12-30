@@ -49,6 +49,24 @@ void main() {
       isNull,
     );
   });
+  test('点评只取复核失误，回合与原谱对应，兼容旧缓存', () {
+    final payload = strengthRequest({
+      'line': line,
+      'verifiedTurns': [
+        for (final n in [0, 110, 350, 70])
+          {
+            'loss': n,
+            'alt': [70, 67],
+          },
+      ],
+    });
+    expect(payload['key'], 4);
+    final points = payload['verified']['points'] as List;
+    expect(points.map((p) => p['index']), [4, 2]);
+    expect(points.first['pv'], [
+      [70, 67],
+    ]);
+  });
   testWidgets('小屏切换两种报告并展开全部着法', (tester) async {
     SharedPreferences.setMockInitialValues({});
     final game = Game(await SharedPreferences.getInstance(), []);
@@ -64,6 +82,8 @@ void main() {
       ),
     );
     expect(find.textContaining('失误及大漏共 0'), findsOneWidget);
+    expect(find.text('六维棋力 · 满分 100'), findsOneWidget);
+    expect(find.text('生成 DeepSeek 点评'), findsOneWidget);
     await tester.tap(find.text('查看本地分析'));
     await tester.pumpAndSettle();
     expect(find.textContaining('失误及大漏共 4'), findsOneWidget);

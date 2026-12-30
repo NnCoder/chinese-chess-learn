@@ -88,12 +88,15 @@ class DeepSeek {
   static Future<Map<String, dynamic>> ask(Map<String, dynamic> input) async {
     final key = _key;
     final move = input['kind'] == 'move';
+    final verified = input['verified'] as Map?;
     final line = input['line'] as List;
     final level = input['level'] as int;
     Board board = initial, focus = initial;
     final record = <String>[];
+    final positions = <Board>[];
     for (int i = 0; i < line.length; i++) {
       final m = decodeMove(line[i]);
+      if (verified != null) positions.add(board);
       if (i == input['key']) focus = board;
       record.add(notation(board, m));
       board = play(board, m);
@@ -130,10 +133,41 @@ class DeepSeek {
         '关键手数': i + 1,
         '图示关键回合': i ~/ 2 + 1,
         '红方实战': record[i],
-        '引擎参考': notation(focus, input['preferred'] == null
-            ? (await compute(evaluate, focus)).first.move
-            : decodeMove(input['preferred'])),
+        '引擎参考': notation(
+          focus,
+          input['preferred'] == null
+              ? (await compute(evaluate, focus)).first.move
+              : decodeMove(input['preferred']),
+        ),
       });
+    }
+    if (verified != null) {
+      List<String> variation(Board b, List moves) {
+        final result = <String>[];
+        for (final raw in moves) {
+          final m = decodeMove(raw);
+          result.add(notation(b, m));
+          b = play(b, m);
+        }
+        return result;
+      }
+
+      final losses = verified['losses'] as List;
+      data['Pikafish红方逐回合分差'] = losses;
+      data['六维分（开局、中局、残局、精准、稳定、失误后回稳，null表示样本不足）'] = verified['radar'];
+      data['重点回合'] = [
+        for (final p in verified['points'] as List)
+          {
+            '回合': p['index'] ~/ 2 + 1,
+            '实战': record[p['index']],
+            '分差': losses[p['index'] ~/ 2],
+            '推荐变化': variation(positions[p['index']], p['pv']),
+            '实战后可能应对': variation(
+              play(positions[p['index']], decodeMove(line[p['index']])),
+              p['reply'],
+            ),
+          },
+      ];
     }
     if (key != _key) throw const DeepSeekError('密钥已经变更。');
     final answer = await _request(
@@ -147,7 +181,9 @@ class DeepSeek {
         'messages': [
           {
             'role': 'system',
-            'content': move
+            'content': verified != null
+                ? '你是中国象棋教练，用简体中文纯文本分三段写约350字，面向红方。第一段「棋局点评」结合实际阶段与分差概括优点和薄弱环节。第二段「关键失误」逐项注明回合、实战、估算分差和推荐，比较实战后对方可选应对与推荐变化，说明具体原因。分差达到100才算失误，超过250为大漏，无失误时改讲值得保留的好习惯。第三段「训练建议」针对上述问题给两项练习，写明起始回合、练习步骤、次数和验收目标。严格区分实战与Pikafish推演，不编造走法、杀法或胜负，练习表示未判胜负。'
+                : move
                 ? '你执黑陪练中国象棋。按难度从候选中选一步，初学者优先平稳出子。结合红方刚走的一步，用一句不超过26字的中文指导红方。入门讲保护和出子，高手讲次序和攻守。称红方为你，不报回合，不虚构威胁，不直接给出下一步。只输出 JSON {"id":整数,"comment":"点评"}。'
                 : '用中文给红方写约200字复盘。根据棋谱和图示分析具体关键步、得失和改进方法，推荐适合的棋谱或杀法练习。不要虚构实战。红黑各走一手为一回合，红方为奇数手，黑方为偶数手。末尾另起一行严格按格式写「演示第N手：走法 走法｜具体理由」，N用从1起的全局手数，走法从该手之前局面开始，第一步采用引擎参考，最多4手。再另起一行写「学谱：走法 走法」，从标准初始局面红先推荐相关合法开局，只写中文记谱，空格分隔。',
           },
@@ -174,9 +210,7 @@ class DeepSeek {
 
 List<Move> _options((Board, int) input) {
   final (b, l) = input;
-  final moves = candidateMoves(b, -1, l)
-      .map((a) => a.move)
-      .toList();
+  final moves = candidateMoves(b, -1, l).map((a) => a.move).toList();
   final quiet = moves.where((m) => b[m.$2] == 0);
   return (l < 2 && quiet.length >= 3 ? quiet : moves).take(16).toList();
 }

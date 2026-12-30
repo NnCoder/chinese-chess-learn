@@ -44,6 +44,8 @@ void main() {
     expect(report.phases[1].average, 50);
     expect(report.phases[1].errors, 10);
     expect(report.advice, contains('中局'));
+    expect(report.radar, [null, 67, null, 25, 75, 100]);
+    expect(RatingReport([record]).radar.last, isNull);
   });
 
   testWidgets('小屏可查看棋力、下一等级及分数线', (tester) async {
