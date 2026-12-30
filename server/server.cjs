@@ -13,7 +13,7 @@ Object.assign(types,{wasm:'application/wasm',json:'application/json',ttf:'font/t
 console.log(flutter?'Flutter Web':'Flutter 桌面端 AI 服务')
 console.log(cfg.enabled?'已配置模型 '+cfg.model:'本地模式，未配置模型')
 http.createServer((req,res)=>{
- if(req.url==='/api/coach')return handle(req,res)
+ if(req.url==='/api/coach'||req.url==='/api/pikafish')return handle(req,res)
  if(flutter){
   const route=req.url.split('?')[0]
   const file=route==='/'?'index.html':route.slice(1)

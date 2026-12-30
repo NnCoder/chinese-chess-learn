@@ -1,8 +1,154 @@
 import 'dart:math';
 import 'package:flutter/material.dart';
 import 'game.dart';
+import 'rating.dart';
+import 'strength_report.dart';
 import 'theatre.dart';
 import 'sounds.dart';
+
+class RatingButton extends StatelessWidget {
+  const RatingButton(this.game, {super.key, this.detailed = false});
+  final Game game;
+  final bool detailed;
+
+  @override
+  Widget build(BuildContext context) {
+    final rating = ChessRating(game.score);
+    return Tooltip(
+      message: '棋力分析',
+      child: TextButton.icon(
+        onPressed: menuAction(
+          () => showDialog<void>(
+            context: context,
+            builder: (_) => _RatingDialog(rating, RatingReport(game.history)),
+          ),
+        ),
+        icon: const Icon(Icons.insights, color: Color(0xff903624), size: 20),
+        label: Text(
+          detailed ? '棋力分析 · ${rating.name}' : rating.name,
+          style: brush(detailed ? 21 : 18, const Color(0xff903624)),
+        ),
+      ),
+    );
+  }
+}
+
+class _RatingDialog extends StatelessWidget {
+  const _RatingDialog(this.rating, this.report);
+  final ChessRating rating;
+  final RatingReport report;
+
+  @override
+  Widget build(BuildContext context) {
+    final next = rating.next;
+    final overall = report.overall;
+    return ScrollDialog(
+      title: const Text('棋力分析'),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(
+            '${rating.name}  ·  ${rating.score} 分',
+            textAlign: TextAlign.center,
+            style: brush(26, const Color(0xff903624)),
+          ),
+          const SizedBox(height: 12),
+          LinearProgressIndicator(
+            value: rating.progress,
+            minHeight: 7,
+            color: const Color(0xff285743),
+            backgroundColor: const Color(0xffdfcaa6),
+          ),
+          const SizedBox(height: 6),
+          Text(
+            next == null
+                ? '已达最高等级'
+                : '距 ${next.name} 还差 ${next.score - rating.score} 分',
+            textAlign: TextAlign.center,
+          ),
+          const Divider(height: 24),
+          if (report.games == 0)
+            const Text('和电脑或 AI 对弈，红方走满 4 手并结算后，即可查看阶段分析。')
+          else ...[
+            Text(
+              '近 ${report.games} 局  ·  水平分 ${report.change > 0 ? "+" : ""}${report.change}',
+              style: brush(19),
+            ),
+            Text('红方共 ${overall.moves} 手，失误 ${overall.errors} 次'),
+            if (report.scores.length > 1) ...[
+              Text('结算分走势 · 从早到晚', style: brush(17)),
+              Text(report.scores.join(' → ')),
+            ],
+            QualityChart(report),
+            const SizedBox(height: 10),
+            Table(
+              defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+              children: [
+                const TableRow(
+                  children: [Text('阶段'), Text('手数'), Text('失误'), Text('均损')],
+                ),
+                for (final (i, phase) in report.phases.indexed)
+                  TableRow(
+                    children: [
+                      Text(stages[i]),
+                      Text('${phase.moves}'),
+                      Text(phase.moves == 0 ? '—' : '${phase.errors}'),
+                      Text(
+                        phase.moves == 0
+                            ? '—'
+                            : phase.average.toStringAsFixed(1),
+                      ),
+                    ],
+                  ),
+              ],
+            ),
+            const SizedBox(height: 10),
+            Text(report.advice),
+            const SizedBox(height: 8),
+            const Text('均损为每手与引擎最佳着法的平均分差。单手分差达到 100 记一次失误。'),
+          ],
+          const Divider(height: 24),
+          const Text('游戏内等级从学1到学9，再从业1到业9。水平分按胜负、对手难度和走棋质量调整。同屏对局和棋谱续弈不计分。'),
+          ExpansionTile(
+            tilePadding: EdgeInsets.zero,
+            title: Text('查看等级分数线', style: brush(17)),
+            children: [
+              for (int i = 0; i < 9; i++)
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceAround,
+                  children: [
+                    Flexible(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          '学${i + 1}  ${ChessRating.thresholds[i]} 分',
+                        ),
+                      ),
+                    ),
+                    Flexible(
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text(
+                          '业${i + 1}  ${ChessRating.thresholds[i + 9]} 分',
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+            ],
+          ),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context),
+          child: const Text('关闭'),
+        ),
+      ],
+    );
+  }
+}
 
 class RecordFilter {
   int category = 0, result = 0, sort = 0, page = 0;
@@ -332,7 +478,8 @@ class _RecordsState extends State<Records> {
                         ScrollPaper(
                           Column(
                             children: [
-                              label('棋力 Lv.${g.score} · $total 局', 20),
+                              RatingButton(g, detailed: true),
+                              label('水平分 ${g.score} · $total 局', 17),
                               label('红方胜率 $rate · $stats', 15),
                               Wrap(
                                 alignment: WrapAlignment.center,
@@ -414,12 +561,8 @@ class _RecordsState extends State<Records> {
                                 mainAxisAlignment:
                                     MainAxisAlignment.spaceEvenly,
                                 children: [
-                                  label('棋力水平', 21),
-                                  label(
-                                    'Lv.${g.score}',
-                                    35,
-                                    const Color(0xff99672a),
-                                  ),
+                                  RatingButton(g, detailed: true),
+                                  label('水平分 ${g.score}', 20),
                                   const Divider(indent: 18, endIndent: 18),
                                   label('历史对局 $total 局', 20),
                                   label(stats, 18),

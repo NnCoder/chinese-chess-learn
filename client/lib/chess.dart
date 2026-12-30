@@ -216,8 +216,9 @@ bool legalMove(Board b, int side, Move m) =>
     targets(b, m.$1).contains(m.$2) &&
     !checked(play(b, m), side);
 
-bool hasLegalMove(Board b, int s) {
-  final work = List<int>.of(b);
+bool hasLegalMove(Board b, int s) => _hasLegalMove(List<int>.of(b), s);
+
+bool _hasLegalMove(Board work, int s) {
   for (int i = 0; i < 90; i++) {
     if (work[i] * s <= 0) continue;
     var found = false;
@@ -285,6 +286,15 @@ int _exchangeInPlace(Board b, int side, int square, int depth) {
 int exchange(Board b, int side, int square, int depth) =>
     _exchangeInPlace(List<int>.of(b), side, square, depth);
 
+// Prefer valuable captures by cheaper attackers, then developing moves.
+int _priority(Board b, Move m) {
+  final victim = b[m.$2].abs();
+  final mover = b[m.$1];
+  if (victim != 0) return 128 * _values[victim] - _values[mover.abs()];
+  final advance = (m.$1 ~/ 9 - m.$2 ~/ 9) * mover.sign;
+  return advance.clamp(-1, 1) * 5 - (m.$2 % 9 - 4).abs();
+}
+
 int _searchInPlace(
   Board b,
   int side,
@@ -294,22 +304,29 @@ int _searchInPlace(
   int capture,
 ) {
   if (depth == 0 && !checked(b, side)) {
+    // Stalemate is a loss in Xiangqi, even on the search horizon.
+    if (!_hasLegalMove(b, side)) return -50000;
     return capture < 0 ? side * value(b) : _exchangeInPlace(b, side, capture, 2);
   }
   final moves = <Move>[];
   for (int i = 0; i < 90; i++) {
     if (b[i] * side <= 0) continue;
     _forEachTarget(b, i, (j) {
-      if (_isLegalInPlace(b, side, i, j)) moves.add((i, j));
+      moves.add((i, j));
     });
   }
-  moves.sort((a, c) => b[c.$2].abs().compareTo(b[a.$2].abs()));
+  moves.sort((a, c) => _priority(b, c).compareTo(_priority(b, a)));
   var best = -50000 - depth;
   for (final m in moves) {
     final from = m.$1, to = m.$2;
     final mover = b[from], victim = b[to];
     b[to] = mover;
     b[from] = 0;
+    if (checked(b, side)) {
+      b[from] = mover;
+      b[to] = victim;
+      continue;
+    }
     final score = depth == 0
         ? side * value(b)
         : -_searchInPlace(
@@ -332,19 +349,37 @@ int _searchInPlace(
 int search(Board b, int side, int depth, int alpha, int beta, int capture) =>
     _searchInPlace(List<int>.of(b), side, depth, alpha, beta, capture);
 
-List<Option> rank(Board b, int side, [int depth = 2]) {
+List<Option> rank(Board b, int side, [int depth = 2]) =>
+    _rank(b, side, depth, null);
+
+const _tolerance = [700, 310, 110, 35, 0];
+
+List<Option> candidateMoves(Board b, int side, int level) =>
+    _rank(b, side, level >= 3 ? 3 : 2, _tolerance[level]);
+
+List<Option> _rank(Board b, int side, int depth, int? tolerance) {
   final work = List<int>.of(b);
   final out = <Option>[];
-  for (final m in legal(work, side)) {
+  final moves = legal(work, side);
+  if (tolerance != null) {
+    moves.sort((a, c) => _priority(b, c).compareTo(_priority(b, a)));
+  }
+  var cutoff = -60000;
+  for (final m in moves) {
     final from = m.$1, to = m.$2;
     final mover = work[from], victim = work[to];
     work[to] = mover;
     work[from] = 0;
-    final score = -_searchInPlace(work, -side, depth - 1, -60000, 60000, -1);
+    final score = -_searchInPlace(work, -side, depth - 1, -60000, -cutoff,
+        victim == 0 ? -1 : to);
     work[from] = mover;
     work[to] = victim;
+    // A fail-low is only an upper bound. Keep the inclusive threshold exact.
+    if (score <= cutoff) continue;
     out.add((move: m, score: score));
+    if (tolerance != null) cutoff = max(cutoff, score - tolerance - 1);
   }
+  if (tolerance != null) out.removeWhere((a) => a.score <= cutoff);
   out.sort((a, c) => c.score.compareTo(a.score));
   return out;
 }
@@ -352,16 +387,12 @@ List<Option> rank(Board b, int side, [int depth = 2]) {
 List<Option> evaluate(Board board) => rank(board, 1);
 Move opponent((Board, int) input) {
   final (b, l) = input;
-  final list = rank(b, -1, l >= 3 ? 3 : 2);
-  final pool = list
-      .where(
-        (a) => list.first.score - a.score <= const [700, 310, 110, 35, 0][l],
-      )
-      .toList();
   final random = Random();
   if (l < 2 && random.nextDouble() < (l == 0 ? 0.65 : 0.28)) {
-    return list[random.nextInt(list.length)].move;
+    final moves = legal(b, -1);
+    return moves[random.nextInt(moves.length)];
   }
+  final pool = candidateMoves(b, -1, l);
   return pool[(pow(random.nextDouble(), l + 1) * pool.length).floor()].move;
 }
 

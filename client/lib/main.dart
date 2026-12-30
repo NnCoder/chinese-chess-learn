@@ -1,5 +1,8 @@
 import 'puzzles.dart';
 import 'records.dart';
+import 'strength_report.dart';
+import 'rating.dart';
+import 'pikafish.dart';
 import 'sounds.dart';
 import 'dart:async';
 import 'theatre.dart';
@@ -889,6 +892,7 @@ class _DeskState extends State<Desk> {
   }
 
   Widget homePanel() => Lobby(
+    rating: RatingButton(g),
     hasGame: g.log.isNotEmpty,
     primary: g.log.isNotEmpty ? resume : () => start(3, 0),
     settings: settings,
@@ -1059,6 +1063,50 @@ class _DeskState extends State<Desk> {
     );
   }
 
+  bool analyzing = false;
+
+  Future<void> analyzePosition(int index) async {
+    final record = review!;
+    final line = record['line'] as List;
+    final board = Game.position(line, index);
+    final history = [for (final entry in line.take(index)) decodeMove(entry['m'])];
+    setState(() => analyzing = true);
+    final analysis = await PikafishLine.analyze(board, history, 4);
+    if (!mounted) return;
+    setState(() => analyzing = false);
+    if (record != review || retry || page != Screen.history) return;
+    if (analysis == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Pikafish 暂不可用，请检查引擎服务。仍可查看本地推荐。')),
+      );
+      return;
+    }
+    final side = index.isEven ? '红方' : '黑方';
+    final actual = index < line.length ? line[index]['text'] : null;
+    final replay = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => ScrollDialog(
+        title: const Text('Pikafish 分析'),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text('第 ${index + 1} 手 · $side · 深度 ${analysis.depth}'),
+            if (actual != null) Text('实战　$actual'),
+            Text('最佳　${notation(board, analysis.best)}', style: brush(21, green)),
+            if (analysis.score.isNotEmpty) Text('$side视角评估　${analysis.score}'),
+          ],
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('关闭')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('演示最佳变化')),
+        ],
+      ),
+    );
+    if (mounted && replay == true && record == review) {
+      study(StudyPage(title: 'Pikafish 最佳变化', start: board, offset: index, moves: analysis.moves));
+    }
+  }
+
   Widget reviewPanel() {
     final r = review!, line = r['line'] as List;
     if (retry) {
@@ -1094,6 +1142,29 @@ class _DeskState extends State<Desk> {
           Text(
             '水平分 ${r["before"]} → ${r["after"]}　共 ${(line.length + 1) ~/ 2} 回合',
           ),
+          if (RatingReport.counts(r))
+            Text(
+              '棋力 ${ChessRating(r["before"]).name} → ${ChessRating(r["after"]).name}',
+              style: brush(18, green),
+            )
+          else
+            Text('本局不计入棋力', style: brush(15)),
+          if (RatingReport.counts(r))
+            WoodButton('本局棋力报告', () async {
+              final turn = await showDialog<Json>(
+                context: context,
+                builder: (_) => StrengthReport(g, r),
+              );
+              if (!mounted || turn == null || review != r) return;
+              final index = turn['index'] as int;
+              study(StudyPage(
+                title: '棋力报告 · 第${index ~/ 2 + 1}回合',
+                start: Game.position(line, index),
+                offset: index,
+                moves: [decodeMove(line[index]['m'])],
+                alt: decodeMove(turn['alt']),
+              ));
+            }),
           if (!retry) ...[
             title('关键步分析'),
             Text('${ply(r["key"])} · ${stages[phase]}'),
@@ -1116,6 +1187,13 @@ class _DeskState extends State<Desk> {
                 width: 105,
               ),
               WoodButton('重试关键步', () => retryFrom(r['key']), width: 112),
+              WoodButton(
+                analyzing ? '分析中…' : 'Pikafish 分析关键步',
+                analyzing ? null : () => analyzePosition(r['key']),
+                width: 192,
+              ),
+              if (step < line.length && step != r['key'])
+                WoodButton('分析当前局面', analyzing ? null : () => analyzePosition(step), width: 146),
             ]),
           ],
           if (!retry) ...[

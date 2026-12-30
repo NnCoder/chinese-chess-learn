@@ -18,7 +18,7 @@ function Write-YijieFolder($name,$folder,$prefix,$required){
     $app=Join-Path $dest $prefix
     New-Item -ItemType Directory -Force -Path $app | Out-Null
     Get-ChildItem -LiteralPath $base -Force | Copy-Item -Destination $app -Recurse -Force
-    foreach($file in 'server.cjs','engine.js','coach.cjs','start-ai.ps1'){
+    foreach($file in 'server.cjs','engine.js','coach.cjs','pikafish.cjs','start-ai.ps1'){
         Copy-Item -LiteralPath (Join-Path $root "server/$file") -Destination $dest -Force
     }
     Copy-Item -LiteralPath (Join-Path $root 'README.md') -Destination $dest -Force

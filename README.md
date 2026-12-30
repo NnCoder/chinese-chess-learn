@@ -176,6 +176,23 @@ flutter run -d chrome
 - **Windows**：直接双击 `dist/yijie-windows/yijie.exe`（保留同目录 DLL 与 `data/`）
 - **Web**：在 `dist/yijie-flutter-web` 执行 `node server.cjs`，访问 `http://localhost:4180`
 
+### 棋力分析与 Pikafish
+
+复盘时点击「本局棋力报告」，可查看红方走棋质量、分阶段均损和训练建议。默认按分差列出三手，点选可演示实战和推荐走法。「查看全部着法」按回合排列。单手分差达到 100 计入失误，超过 250 标记为大漏。
+
+「Pikafish 深度复核」按需逐手查询引擎，以落子前后的评分估算损失。完整结果随棋谱保存在本机，可切换回本地分析。取消或服务中断时保留原报告。两种引擎的评分尺度不同，近十局统计与等级结算仍使用原始本地记录。
+
+点击大厅等级或「对局复盘」中的「棋力分析」，可查看学1至学9、业1至业9的分数线及近十局表现。等级以游戏内水平分估算。红方走满四手的电脑或 AI 对局参与统计，包括主动结束并复盘的练习。同屏和棋谱续弈不计分。
+
+从 [Pikafish 官方发布页](https://github.com/official-pikafish/Pikafish/releases) 下载并解压，将适合系统的可执行文件与配套的 `pikafish.nnue` 放在同一目录。在项目根目录启动服务，使用默认文件名时可直接解压到 `.build-tools/pikafish/`。使用其他目录时指定可执行文件路径，例如
+
+```powershell
+$env:PIKAFISH_PATH = 'D:\Pikafish\Pikafish-Windows-x86-64-universal.exe'
+node server/server.cjs
+```
+
+本机桌面客户端连接 127.0.0.1:4180，Web 使用同源服务，Android 真机调试可用 `adb reverse tcp:4180 tcp:4180` 转发。独立安装包需另行配置引擎服务。困难、挑战分别请求 180、650 毫秒搜索，服务不可用时由内置引擎应招。复盘可点「Pikafish 分析关键步」或「分析当前局面」查看最佳变化。该服务独立于 DeepSeek 密钥。
+
 ### 可选：在线 AI（DeepSeek）
 
 打开应用右上角 **「设置」**，填入个人 DeepSeek API Key，点击「验证连接」后保存即可直连。

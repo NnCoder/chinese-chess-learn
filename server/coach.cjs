@@ -1,5 +1,6 @@
-const {start,play,moves,rank,notation,nameOf}=require('./engine.js')
+const {start,play,moves,rank,candidates,notation,nameOf}=require('./engine.js')
 const official='https://api.deepseek.com'
+const pikafish=require('./pikafish.cjs')
 function config(env){
  const base=(env.AI_BASE_URL||official).replace(/\/+$/,'')
  const url=new URL(base+'/chat/completions')
@@ -15,7 +16,7 @@ function ensure(condition){
 function diagram(b){
  return Array.from({length:10},(_,y)=>b.slice(y*9,y*9+9).map(p=>p?(p>0?'红':'黑')+nameOf(p):'·').join(' '))
 }
-function prepare({kind,line,level,key,result}){
+function prepare({kind,line,level,key,result,preferred}){
  ensure(['move','review'].includes(kind)&&Array.isArray(line)&&line.length>0&&line.length<=240)
  ensure(Number.isInteger(level)&&level>=0&&level<=4)
  const notationList=[]
@@ -29,9 +30,10 @@ function prepare({kind,line,level,key,result}){
  const context={难度:['启蒙','入门','初级','进阶','熟练'][level],红先黑后:notationList}
  if(kind==='move'){
   ensure(line.length%2===1)
-  const ranked=rank(board,-1,level>=3?3:2)
-  ensure(ranked.length)
-  const allowed=ranked.filter(a=>ranked[0].v-a.v<=[700,310,110,35,0][level])
+  if(preferred)ensure(Array.isArray(preferred)&&preferred.length===2&&
+    moves(board,-1).some(([a,b])=>a===preferred[0]&&b===preferred[1]))
+  const allowed=preferred?[{m:preferred}]:candidates(board,level)
+  ensure(allowed.length)
   // 初级陪练减少主动抢子，避免把普通练习变成连续强攻。
   const quiet=allowed.filter(a=>!board[a.m[1]])
   const pool=(level<2&&quiet.length>=3?quiet:allowed).slice(0,16)
@@ -41,7 +43,9 @@ function prepare({kind,line,level,key,result}){
  }
  ensure(keyBoard&&key%2===0&&Number.isInteger(key))
  ensure(['红胜','黑胜','和棋','练习'].includes(result))
- const best=rank(keyBoard,1)[0]
+ if(preferred)ensure(Array.isArray(preferred)&&preferred.length===2&&
+   moves(keyBoard,1).some(([a,b])=>a===preferred[0]&&b===preferred[1]))
+ const best=preferred?{m:preferred}:rank(keyBoard,1)[0]
  Object.assign(context,{结果:result,关键手数:key+1,关键回合:key/2+1,关键步之前:diagram(keyBoard),红方实战:notationList[key],引擎参考:notation(keyBoard,best.m)})
  return {context,instruction:'你是中国象棋教练。给红方写简体中文复盘，约200字，结合具体回合说明优点、关键步风险和改进走法，按实际走到的阶段指出最值得练的一项，推荐一段相关开局或杀法及练习方法。区分推测和实战，不虚构未走的招法或胜负。输出纯文本。红黑各走一手为一回合，红方为奇数手，黑方为偶数手。末尾另起一行严格按格式写「演示第N手：走法 走法｜具体理由」，N用从1起的全局手数，走法从该手之前局面开始，第一步采用引擎参考，最多4手。再另起一行写「学谱：走法 走法」，从标准初始局面红先推荐相关合法开局，只写中文记谱，空格分隔。'}
 }
@@ -73,8 +77,10 @@ function api(cfg,send){
   const host=req.headers.host
   if(!['localhost','127.0.0.1'].some(h=>host===h+':'+req.socket.localPort)||
      req.headers['x-yijie']!=='1'||(req.headers.origin&&req.headers.origin!=='http://'+host))return reply(403,{})
-  if(req.method==='GET')return reply(200,{enabled:cfg.enabled,model:cfg.model,provider:cfg.url.hostname})
-  if(!cfg.enabled)return reply(503,{error:'服务器未配置模型'})
+  const engine=req.url==='/api/pikafish'
+  if(engine&&!pikafish.available)return reply(503,{error:'未安装 Pikafish'})
+  if(req.method==='GET'&&!engine)return reply(200,{enabled:cfg.enabled,model:cfg.model,provider:cfg.url.hostname})
+  if(!engine&&!cfg.enabled)return reply(503,{error:'服务器未配置模型'})
   if(req.method!=='POST'||req.headers['content-type']!=='application/json')return reply(400,{})
   if(active>=3)return reply(429,{error:'请稍后再试'})
   active++
@@ -88,6 +94,10 @@ function api(cfg,send){
     if(raw.length>8192)return reply(413,{})
    }
    const input=JSON.parse(raw)
+   if(engine){
+    const deadline=AbortSignal.any([controller.signal,AbortSignal.timeout(4000)])
+    return reply(200,await pikafish.analyze(input,deadline))
+   }
    const signal=AbortSignal.any([controller.signal,AbortSignal.timeout(input.kind==='move'?15000:45000)])
    reply(200,await ask(input,cfg,signal,send))
   }catch(e){

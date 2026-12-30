@@ -72,7 +72,7 @@ jobs:
           $outDir = "release-windows/yijie-windows"
           New-Item -ItemType Directory -Force -Path $outDir | Out-Null
           Copy-Item "$releaseDir/*" $outDir -Recurse -Force
-          foreach ($file in 'server.cjs', 'engine.js', 'coach.cjs', 'start-ai.ps1') {
+          foreach ($file in 'server.cjs', 'engine.js', 'coach.cjs', 'pikafish.cjs', 'start-ai.ps1') {
             Copy-Item "server/$file" $outDir -Force
           }
           Copy-Item "README.md" $outDir -Force

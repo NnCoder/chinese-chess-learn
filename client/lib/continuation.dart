@@ -5,22 +5,18 @@ import 'package:flutter/material.dart';
 import 'board.dart';
 import 'chess.dart';
 import 'game.dart';
+import 'pikafish.dart';
 import 'study.dart' show MoveTrace, ply;
 import 'theatre.dart' show GameHeader, Scene, WoodButton, brush, walnut;
 
 Move _replyToStudy((Board, int, int) input) {
   final (b, side, level) = input;
-  final list = rank(b, side, level >= 3 ? 3 : 2);
-  final pool = list
-      .where(
-        (a) =>
-            list.first.score - a.score <= const [700, 310, 110, 35, 0][level],
-      )
-      .toList();
+  final pool = candidateMoves(b, side, level);
   if (level >= 4 || pool.length <= 1) return pool.first.move;
   final random = math.Random();
   if (level < 2 && random.nextDouble() < (level == 0 ? 0.65 : 0.28)) {
-    return list[random.nextInt(list.length)].move;
+    final moves = legal(b, side);
+    return moves[random.nextInt(moves.length)];
   }
   return pool[(math.pow(random.nextDouble(), level + 1) * pool.length).floor()]
       .move;
@@ -178,7 +174,12 @@ class _ContinuationState extends State<ContinuationPage> {
     _replyTimer?.cancel();
     _replyTimer = Timer(const Duration(milliseconds: 400), () async {
       if (!mounted || token != generation) return;
-      final reply = await compute(_replyToStudy, (board, turn, level));
+      final analysis = await PikafishLine.analyze(
+        board, [...widget.prefixMoves, ...moves], level,
+      );
+      if (!mounted || token != generation) return;
+      final reply = analysis?.best ??
+          await compute<(Board, int, int), Move>(_replyToStudy, (board, turn, level));
       if (mounted && token == generation) setState(() => add(reply));
     });
   }

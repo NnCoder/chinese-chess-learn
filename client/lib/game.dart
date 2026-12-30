@@ -4,6 +4,7 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'chess.dart';
 import 'deepseek.dart';
+import 'pikafish.dart';
 
 typedef Json = Map<String, dynamic>;
 const names = ['本地陪练', '在线 AI', '电脑对弈', '同屏对局'];
@@ -27,13 +28,7 @@ Future<Json> coach([Json? payload]) async {
     }
     return DeepSeek.ask(payload);
   }
-  const host = String.fromEnvironment(
-    'COACH_URL',
-    defaultValue: 'http://127.0.0.1:4180',
-  );
-  final uri = kIsWeb
-      ? Uri.base.resolve('/api/coach')
-      : Uri.parse('$host/api/coach');
+  final uri = serviceUri('/api/coach');
   final headers = {'X-Yijie': '1', 'Content-Type': 'application/json'};
   final res =
       await (payload == null
@@ -396,18 +391,29 @@ class Game extends ChangeNotifier {
     var source = '本地';
     String? comment;
     if (mode == 1) difficulty = lessonLevel;
+    if (difficulty >= 3) {
+      final analysis = await PikafishLine.analyze(
+        board, [for (final entry in log) decodeMove(entry['m'])], difficulty,
+      );
+      if (epoch != id) return;
+      if (analysis != null) {
+        m = analysis.best;
+        source = 'Pikafish';
+      }
+    }
     if (mode == 1) {
       try {
         final answer = await coach({
           'kind': 'move',
+          if (m != null) 'preferred': encodeMove(m),
           'level': difficulty,
           'line': log.map((l) => l['m']).toList(),
         });
         if (epoch != id) return;
         final choice = decodeMove(answer['move']);
-        if (legal(board, -1).contains(choice)) {
+        if ((m == null || m == choice) && legal(board, -1).contains(choice)) {
           m = choice;
-          source = answer['model'];
+          if (source != 'Pikafish') source = answer['model'];
           final text = answer['comment'];
           if (text is String && text.trim().isNotEmpty && text.length <= 36) {
             comment = text.trim().replaceAll(RegExp(r'\s+'), ' ');
@@ -443,7 +449,7 @@ class Game extends ChangeNotifier {
     add(chosen, {'source': source, if (speak) 'comment': comment});
     busy = false;
     notice = mode != 1
-        ? ''
+        ? (difficulty >= 3 ? '$source 已走棋' : '')
         : source == '本地'
         ? '在线选招失败，本步由本地引擎接手'
         : '$source 已走棋';
@@ -506,8 +512,16 @@ class Game extends ChangeNotifier {
     failures.remove(g);
     update();
     try {
+      final index = g['key'] as int;
+      final line = g['line'] as List;
+      final analysis = await PikafishLine.analyze(
+        Game.position(line, index),
+        [for (final entry in line.take(index)) decodeMove(entry['m'])],
+        4,
+      );
       final answer = await coach({
         'kind': 'review',
+        if (analysis != null) 'preferred': encodeMove(analysis.best),
         'level': g['level'],
         'key': g['key'],
         'result': g['result'],

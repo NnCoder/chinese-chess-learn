@@ -113,8 +113,12 @@ class DeepSeek {
     };
     final pool = <Move>[];
     if (move) {
-      final options = await compute(_options, (board, level));
-      pool.addAll(options);
+      final preferred = input['preferred'];
+      if (preferred != null) {
+        pool.add(decodeMove(preferred));
+      } else {
+        pool.addAll(await compute(_options, (board, level)));
+      }
       data['候选'] = [
         for (final (id, m) in pool.indexed)
           {'id': id, '走法': notation(board, m)},
@@ -126,7 +130,9 @@ class DeepSeek {
         '关键手数': i + 1,
         '图示关键回合': i ~/ 2 + 1,
         '红方实战': record[i],
-        '引擎参考': notation(focus, (await compute(evaluate, focus)).first.move),
+        '引擎参考': notation(focus, input['preferred'] == null
+            ? (await compute(evaluate, focus)).first.move
+            : decodeMove(input['preferred'])),
       });
     }
     if (key != _key) throw const DeepSeekError('密钥已经变更。');
@@ -168,11 +174,7 @@ class DeepSeek {
 
 List<Move> _options((Board, int) input) {
   final (b, l) = input;
-  final ranked = rank(b, -1, l >= 3 ? 3 : 2);
-  final moves = ranked
-      .where(
-        (a) => ranked.first.score - a.score <= const [700, 310, 110, 35, 0][l],
-      )
+  final moves = candidateMoves(b, -1, l)
       .map((a) => a.move)
       .toList();
   final quiet = moves.where((m) => b[m.$2] == 0);

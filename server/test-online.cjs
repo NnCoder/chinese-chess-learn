@@ -1,5 +1,16 @@
 const assert=require('node:assert/strict')
-const {start,moves,play}=require('./engine.js')
+const {start,moves,play,rank,candidates}=require('./engine.js')
+const opening=play(start,[70,67])
+const full=rank(opening,-1,3)
+for(const [level,margin] of [[3,35],[4,0]]){
+ const expected=full.filter(a=>a.v>=full[0].v-margin)
+ assert.deepEqual(new Set(candidates(opening,level)),new Set(expected))
+}
+const trap=Array(90).fill(0)
+trap[4]=-5
+trap[84]=5
+trap[12]=trap[23]=1
+assert.equal(rank(trap,1,1).find(({m})=>m[0]===23&&m[1]===14).v,50000)
 const {Readable}=require('node:stream')
 const {api,config,ask}=require('./coach.cjs')
 const cfg=config({DEEPSEEK_API_KEY:'test-only'})
@@ -37,6 +48,8 @@ async function run(){
  const {status,body}=await invoke(input)
  assert.equal(status,200)
  assert(moves(play(start,input.line[0]),-1).some(m=>String(m)===String(body.move)))
+ assert.deepEqual((await invoke({...input,preferred:[7,24]})).body.move,[7,24])
+ assert.equal((await invoke({...input,preferred:[0,8]})).status,502)
  output='练习开局'
  const report=await invoke({...input,kind:'review',key:0,result:'练习'})
  assert.equal(report.body.text,output)

@@ -57,12 +57,28 @@ function moves(b,s){
  }
  return m
 }
+const pieceValues=[0,900,410,210,210,10000,450,100]
+function priority(b,[from,to]){
+ const victim=Math.abs(b[to])
+ if(victim)return 128*pieceValues[victim]-pieceValues[Math.abs(b[from])]
+ const advance=Math.sign((Y(from)-Y(to))*b[from])
+ return advance*5-Math.abs(X(to)-4)
+}
+function hasLegalMove(b,side){
+ for(let i=0;i<90;i++){
+  if(b[i]*side<=0)continue
+  for(const to of raw(b,i)){
+   if(!check(play(b,[i,to]),side))return true
+  }
+ }
+ return false
+}
 function value(b){
  let v=0
  b.forEach((p,i)=>{
   if(!p)return
   const t=Math.abs(p),s=Math.sign(p),r=s>0?9-Y(i):Y(i)
-  v+=s*([0,900,410,210,210,10000,450,100][t]+(t==7?r*7+(r>=5?80:0):[1,2,6].includes(t)?Math.min(r,4)*5-Math.abs(X(i)-4)*4:0))
+  v+=s*(pieceValues[t]+(t==7?r*7+(r>=5?80:0):[1,2,6].includes(t)?Math.min(r,4)*5-Math.abs(X(i)-4)*4:0))
  })
  return v
 }
@@ -84,30 +100,46 @@ function search(b,s,d,alpha=-Infinity,beta=Infinity,capture=-1){
    if(!replies.length)return -50000
    return Math.max(...replies.map(m=>s*value(play(b,m))))
   }
+  if(!hasLegalMove(b,s))return -50000
   return capture<0?s*value(b):exchange(b,s,capture)
  }
  let best=-50000-d
- for(const m of moves(b,s).sort((a,c)=>Math.abs(b[c[1]])-Math.abs(b[a[1]]))){
+ for(const m of moves(b,s).sort((a,c)=>priority(b,c)-priority(b,a))){
   best=Math.max(best,-search(play(b,m),-s,d-1,-beta,-alpha,b[m[1]]?m[1]:-1))
   alpha=Math.max(alpha,best)
   if(alpha>=beta)break
  }
  return best
 }
-function rank(b,s,d=2){
- return moves(b,s).map(m=>({m,v:-search(play(b,m),-s,d-1,-Infinity,Infinity,b[m[1]]?m[1]:-1)})).sort((a,c)=>c.v-a.v)
+function rank(b,s,d=2,tolerance=Infinity){
+ const options=moves(b,s)
+ if(Number.isFinite(tolerance))options.sort((a,c)=>priority(b,c)-priority(b,a))
+ const scores=[]
+ let cutoff=-Infinity
+ for(const m of options){
+  const v=-search(play(b,m),-s,d-1,-Infinity,-cutoff,b[m[1]]?m[1]:-1)
+  if(v<=cutoff)continue
+  scores.push({m,v})
+  cutoff=Math.max(cutoff,v-tolerance-1)
+ }
+ return scores.filter(a=>a.v>cutoff).sort((a,c)=>c.v-a.v)
+}
+function candidates(b,level){
+ return rank(b,-1,level>=3?3:2,[700,310,110,35,0][level])
 }
 function choose(b,l){
- const list=rank(b,-1,l>=3?3:2)
- const pool=list.filter(a=>a.v>=list[0].v-[700,310,110,35,0][l])
  // 新手档偶尔放过战术机会，但仍然必须应将。
- if(l<=1&&Math.random()<(l===0?.65:.28))return list[Math.floor(Math.random()*list.length)].m
+ if(l<=1&&Math.random()<(l===0?.65:.28)){
+  const legal=moves(b,-1)
+  return legal[Math.floor(Math.random()*legal.length)]
+ }
+ const pool=candidates(b,l)
  return pool[Math.floor(Math.random()**(1+l)*pool.length)].m
 }
 if(typeof importScripts==='function'){
  self.onmessage=({data})=>self.postMessage(choose(data.board,data.level))
 }
-if(typeof module!=='undefined')module.exports={start,play,moves,rank,notation,nameOf,check,raw}
+if(typeof module!=='undefined')module.exports={start,play,moves,rank,candidates,notation,nameOf,check,raw}
 function notation(b,[i,j]){
  const p=b[i],s=Math.sign(p),num=n=>s>0?'零一二三四五六七八九'[n]:String(n),file=k=>num(s>0?9-X(k):X(k)+1)
  const peers=b.map((v,k)=>p==v&&X(k)==X(i)?k:-1).filter(k=>k>=0)

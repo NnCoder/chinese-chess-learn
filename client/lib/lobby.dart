@@ -11,7 +11,9 @@ class Lobby extends StatelessWidget {
     required this.primary,
     required this.settings,
     required this.actions,
+    this.rating,
   });
+  final Widget? rating;
   final bool hasGame;
   final VoidCallback primary, settings;
   final List<VoidCallback> actions;
@@ -66,8 +68,16 @@ class Lobby extends StatelessWidget {
           endIndent: height * .3,
           color: walnut,
         ),
-        Text('中国象棋', style: brush(height * .27)),
-        const Spacer(),
+        Expanded(
+          child: Align(
+            alignment: Alignment.centerLeft,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Text('中国象棋', style: brush(height * .27)),
+            ),
+          ),
+        ),
+        ?rating,
         IconButton(
           tooltip: '设置',
           onPressed: menuAction(settings),
